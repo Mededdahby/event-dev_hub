@@ -1,12 +1,4 @@
 import mongoose, { Mongoose } from "mongoose";
-import dns from "node:dns/promises";
-dns.setServers(["1.1.1.1", "8.8.8.8"]);
-
-const MONGODB_URI = process.env.MONGODB_URI as string;
-
-if (!MONGODB_URI) {
-  throw new Error("Please define MONGODB_URI in .env.local");
-}
 
 type MongooseCache = {
   conn: Mongoose | null;
@@ -23,9 +15,16 @@ const cached: MongooseCache =
 export async function connectToDatabase(): Promise<Mongoose> {
   if (cached.conn) return cached.conn;
 
+  const uri = process.env.MONGODB_URI;
+  if (!uri) {
+    // Thrown here, not at import time, so builds and static pages work
+    // without database credentials present.
+    throw new Error("Please define MONGODB_URI in .env.local");
+  }
+
   if (!cached.promise) {
     cached.promise = mongoose
-      .connect(MONGODB_URI, { bufferCommands: false })
+      .connect(uri, { bufferCommands: false, serverSelectionTimeoutMS: 5000 })
       .catch((err) => {
         cached.promise = null;
         console.error("Mongo connect error:", err);

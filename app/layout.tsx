@@ -1,23 +1,32 @@
 import type { Metadata } from "next";
 import { Schibsted_Grotesk, Martian_Mono } from "next/font/google";
-import "@/public/globals.css";
+import "./globals.css";
 import LightRays from "@/components/LightRays";
-import { Import } from "lucide-react";
 import NavBar from "@/components/NavBar";
 
 const SchibstedGrotesk = Schibsted_Grotesk({
-  variable: "--font-geist-sans",
+  variable: "--font-schibsted-grotesk",
   subsets: ["latin"],
 });
 
 const MartianMono = Martian_Mono({
-  variable: "--font-geist-mono",
+  variable: "--font-martian-mono",
   subsets: ["latin"],
 });
 
 export const metadata: Metadata = {
-  title: "DEV EVENT ",
-  description: "UpComing events in tech development",
+  title: {
+    default: "DevEvent — Developer Event Hub",
+    template: "%s | DevEvent",
+  },
+  description:
+    "Browse and publish upcoming tech and developer events: conferences, meetups and hackathons.",
+  openGraph: {
+    title: "DevEvent — Developer Event Hub",
+    description:
+      "Browse and publish upcoming tech and developer events: conferences, meetups and hackathons.",
+    type: "website",
+  },
 };
 
 export default function RootLayout({
@@ -28,10 +37,10 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body
-        className={`${SchibstedGrotesk.variable} ${MartianMono.variable} min-h-screen antialiased `}
+        className={`${SchibstedGrotesk.variable} ${MartianMono.variable} min-h-screen antialiased`}
       >
         <NavBar />
-        <div className="absolute top-0 inset-0 z-[-1] min-h-screen">
+        <div className="absolute inset-0 top-0 z-[-1] min-h-screen">
           <LightRays
             raysOrigin="top-center"
             raysColor="#19b4db"

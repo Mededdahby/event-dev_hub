@@ -1,51 +1,54 @@
-import { EventDocument } from "@/database/event.model";
-import BookEvent from "@/components/BookEvent";
+import type { Metadata } from "next";
 import Image from "next/image";
-import EventCard from "@/components/EventCrad";
-import { GetSimilarEvents } from "@/lib/actions/event.actions";
-const NEXT_URI = process.env.NEXT_PUBLIC_URI;
+import { notFound } from "next/navigation";
+import BookEvent from "@/components/BookEvent";
+import EventCard from "@/components/EventCard";
+import {
+  getBookingCount,
+  getEventBySlug,
+  getSimilarEvents,
+} from "@/lib/events";
+import { formatEventDateLong } from "@/lib/format";
+
+export const dynamic = "force-dynamic";
+
 type PromiseParams = {
   params: Promise<{ slug: string }>;
 };
 
+export async function generateMetadata({
+  params,
+}: PromiseParams): Promise<Metadata> {
+  const { slug } = await params;
+  try {
+    const event = await getEventBySlug(slug);
+    if (!event) return { title: "Event Not Found" };
+    return {
+      title: event.title,
+      description: event.description,
+      openGraph: {
+        title: event.title,
+        description: event.description,
+        type: "website",
+        images: event.image ? [{ url: event.image }] : undefined,
+      },
+    };
+  } catch {
+    return { title: "Event" };
+  }
+}
+
 const EventDetailsItem = ({
   icon,
-  alt,
   label,
 }: {
   icon: string;
-  alt: string;
   label: string;
 }) => {
   return (
     <div className="flex flex-row gap-2">
-      {" "}
-      <Image src={icon} alt={alt} width={17} height={17} />
+      <Image src={icon} alt="" width={17} height={17} />
       <span>{label}</span>
-    </div>
-  );
-};
-const EventAgendaItems = ({ agendaItems }: { agendaItems: string[] }) => {
-  return (
-    <div className="agenda">
-      <h2>Agenda</h2>
-      <ul>
-        {agendaItems.map((item, index) => (
-          <li key={index}>{item}</li>
-        ))}
-      </ul>
-    </div>
-  );
-};
-
-const EventTags = ({ tags }: { tags: string[] }) => {
-  return (
-    <div className="tags flex-row gap-1.5 flex-wrap ">
-      {tags.map((tag) => (
-        <div className="pill" key={tag}>
-          {tag}
-        </div>
-      ))}
     </div>
   );
 };
@@ -53,30 +56,35 @@ const EventTags = ({ tags }: { tags: string[] }) => {
 const EventDetails = async ({ params }: PromiseParams) => {
   const { slug } = await params;
 
-  const res = await fetch(`${NEXT_URI}/api/events/${slug}`);
-  if (!res.ok) {
-    if (!res.ok) {
-      throw new Error("Failed to fetch event data");
-    }
+  let event;
+  try {
+    event = await getEventBySlug(slug);
+  } catch (error) {
+    console.error("Failed to load event:", error);
+    return (
+      <section className="text-center">
+        <h1>Event</h1>
+        <p className="mt-5">
+          Unable to load this event right now. Please try again later.
+        </p>
+      </section>
+    );
   }
+  if (!event) notFound();
 
-  // supports both {event:{}} or direct object
-
-  const bookings = 10;
-
-  const similarEvents: EventDocument[] = await GetSimilarEvents({ slug });
-
-  const data = await res.json();
-  const event: EventDocument = data?.event ?? data;
+  const [bookings, similarEvents] = await Promise.all([
+    getBookingCount(event.id).catch(() => 0),
+    getSimilarEvents(slug).catch(() => []),
+  ]);
+  const isFull = event.capacity !== undefined && bookings >= event.capacity;
 
   return (
     <section id="event">
       <div className="header">
-        <h1>Event Description</h1>
+        <h1>{event.title}</h1>
         <p>{event.description}</p>
       </div>
       <div className="details">
-        {/* Event Content */}
         <div className="content">
           <Image
             src={event.image}
@@ -93,77 +101,81 @@ const EventDetails = async ({ params }: PromiseParams) => {
             <h2>Event Details</h2>
             <EventDetailsItem
               icon="/icons/calendar.svg"
-              alt="Calendar Icon"
-              label={new Date(event.date).toLocaleDateString("en-US", {
-                weekday: "long",
-                year: "numeric",
-                month: "long",
-                day: "numeric",
-              })}
+              label={formatEventDateLong(event.date)}
             />
-
-            <EventDetailsItem
-              icon="/icons/clock.svg"
-              alt="clock Icon"
-              label={event.time}
-            />
+            <EventDetailsItem icon="/icons/clock.svg" label={event.time} />
             <EventDetailsItem
               icon="/icons/pin.svg"
-              alt="pin Icon"
-              label={event.location}
+              label={`${event.venue}, ${event.location}`}
             />
-            <EventDetailsItem
-              icon="/icons/mode.svg"
-              alt="mode Icon"
-              label={event.mode}
-            />
+            <EventDetailsItem icon="/icons/mode.svg" label={event.mode} />
             <EventDetailsItem
               icon="/icons/audience.svg"
-              alt="audience Icon"
               label={event.audience}
             />
           </section>
-          {/* //TODO: Agenda component should be an arry of string comming from db */}
-          {event.agenda && event.agenda.length > 0 && (
-            <EventAgendaItems agendaItems={event.agenda} />
+          {event.agenda.length > 0 && (
+            <div className="agenda">
+              <h2>Agenda</h2>
+              <ul>
+                {event.agenda.map((item, index) => (
+                  <li key={`${index}-${item}`}>{item}</li>
+                ))}
+              </ul>
+            </div>
           )}
-          <section className="flex-col-gap-2 ">
+          <section className="flex-col-gap-2">
             <h2>About the Organizer</h2>
             <p>{event.organizer}</p>
           </section>
-          {event.tags && event.tags.length > 0 && (
-            <EventTags tags={event.tags} />
-          )}{" "}
+          {event.tags.length > 0 && (
+            <div className="tags flex flex-row flex-wrap gap-1.5">
+              {event.tags.map((tag) => (
+                <div className="pill" key={tag}>
+                  {tag}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
-        {/* Event Booking */}
         <aside className="booking">
           <div className="signup-card">
             <h2>Book Your Spot</h2>
-            {bookings > 0 ? (
+            {isFull ? (
               <p className="text-sm">
-                Join {bookings} others attending this event.
+                This event is fully booked ({bookings} attending).
+              </p>
+            ) : bookings > 0 ? (
+              <p className="text-sm">
+                Join {bookings} {bookings === 1 ? "other" : "others"}{" "}
+                attending this event.
+                {event.capacity !== undefined &&
+                  ` ${event.capacity - bookings} spots left.`}
               </p>
             ) : (
               <p className="text-sm">
                 Be the first to book a spot for this event!
               </p>
             )}
-            <BookEvent slug={event.slug} eventId={event._id.toString()} />
+            {!isFull && <BookEvent slug={event.slug} eventId={event.id} />}
           </div>
         </aside>
       </div>
 
-      <div className="flex w-full flex-col gap-4 pt-20">
-        {similarEvents.length > 0 && (
-          <>
-            <h2>Similar Events</h2>
-            {similarEvents.map((similarEvent: EventDocument) => (
-              <EventCard {...similarEvent} key={similarEvent.slug} />
+      {similarEvents.length > 0 && (
+        <div className="flex w-full flex-col gap-4 pt-20">
+          <h2>Similar Events</h2>
+          <ul className="events list-none">
+            {similarEvents.map((similarEvent) => (
+              <li key={similarEvent.slug || similarEvent.id}>
+                <EventCard {...similarEvent} />
+              </li>
             ))}
-          </>
-        )}
-      </div>
+          </ul>
+        </div>
+      )}
     </section>
   );
 };
+
 export default EventDetails;
