@@ -84,7 +84,7 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
   }
 
   const validation = validateEventPatch(raw);
-  if (!validation.ok && !imageFile) {
+  if (!validation.ok && !(imageFile && Object.keys(raw).length === 0)) {
     return NextResponse.json(
       { message: "Invalid event data", errors: validation.errors },
       { status: 400 },
