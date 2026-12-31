@@ -22,6 +22,11 @@ export function rateLimit(
   windowMs: number,
   now: number = Date.now(),
 ): RateLimitResult {
+  if (buckets.size > 1000) {
+    for (const [bucketKey, bucket] of buckets) {
+      if (now >= bucket.resetAt) buckets.delete(bucketKey);
+    }
+  }
   const bucket = buckets.get(key);
   if (!bucket || now >= bucket.resetAt) {
     buckets.set(key, { count: 1, resetAt: now + windowMs });
