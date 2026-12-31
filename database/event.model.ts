@@ -1,4 +1,11 @@
 import mongoose, { Document, Model, Schema } from "mongoose";
+import {
+  EVENT_MODES,
+  normalizeDate,
+  normalizeMode,
+  normalizeTime,
+  slugify,
+} from "@/lib/validation";
 
 export interface EventDocument extends Document {
   title: string;
@@ -6,6 +13,7 @@ export interface EventDocument extends Document {
   description: string;
   overview: string;
   image: string;
+  imagePublicId?: string;
   venue: string;
   location: string;
   date: string;
@@ -15,6 +23,7 @@ export interface EventDocument extends Document {
   agenda: string[];
   organizer: string;
   tags: string[];
+  capacity?: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -22,134 +31,80 @@ export interface EventDocument extends Document {
 const isNonEmptyString = (value: string): boolean =>
   typeof value === "string" && value.trim().length > 0;
 
-const toSlug = (value: string): string =>
-  value
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9\s-]/g, "")
-    .replace(/\s+/g, "-")
-    .replace(/-+/g, "-");
+const isNonEmptyStringArray = (value: string[]): boolean =>
+  Array.isArray(value) && value.length > 0 && value.every(isNonEmptyString);
 
-const normalizeTime = (value: string): string => {
-  const trimmed = value.trim();
-  const time24 = /^([01]\d|2[0-3]):([0-5]\d)$/;
-  const time12 = /^(1[0-2]|0?[1-9]):([0-5]\d)\s*(am|pm)$/i;
-
-  if (time24.test(trimmed)) {
-    return trimmed;
-  }
-
-  const match = trimmed.match(time12);
-  if (!match) {
-    throw new Error("Invalid time format.");
-  }
-
-  let hours = Number.parseInt(match[1], 10);
-  const minutes = match[2];
-  const meridiem = match[3].toLowerCase();
-
-  if (meridiem === "pm" && hours < 12) hours += 12;
-  if (meridiem === "am" && hours === 12) hours = 0;
-
-  return `${hours.toString().padStart(2, "0")}:${minutes}`;
+const requiredString = {
+  type: String,
+  required: true,
+  trim: true,
+  validate: isNonEmptyString,
 };
 
 const eventSchema = new Schema<EventDocument>(
   {
-    title: {
-      type: String,
-      required: true,
-      trim: true,
-      validate: isNonEmptyString,
-    },
-    slug: { type: String, unique: true, index: true },
-    description: {
-      type: String,
-      required: true,
-      trim: true,
-      validate: isNonEmptyString,
-    },
-    overview: {
-      type: String,
-      required: true,
-      trim: true,
-      validate: isNonEmptyString,
-    },
-    image: {
-      type: String,
-      required: true,
-      trim: true,
-      validate: isNonEmptyString,
-    },
-    venue: {
-      type: String,
-      required: true,
-      trim: true,
-      validate: isNonEmptyString,
-    },
-    location: {
-      type: String,
-      required: true,
-      trim: true,
-      validate: isNonEmptyString,
-    },
+    title: requiredString,
+    slug: { type: String, unique: true, sparse: true, index: true },
+    description: requiredString,
+    overview: requiredString,
+    image: requiredString,
+    imagePublicId: { type: String },
+    venue: requiredString,
+    location: requiredString,
+    // Stored as an ISO string ("2026-03-14" or a full timestamp) so it
+    // sorts lexicographically and existing documents keep working.
     date: {
-      type: String,
-      required: true,
-      trim: true,
-      validate: isNonEmptyString,
+      ...requiredString,
+      validate: (value: string) => normalizeDate(value) !== null,
     },
     time: {
-      type: String,
-      required: true,
-      trim: true,
-      validate: isNonEmptyString,
+      ...requiredString,
+      validate: (value: string) => normalizeTime(value) !== null,
     },
     mode: {
       type: String,
       required: true,
       trim: true,
-      validate: isNonEmptyString,
+      // Accept legacy spellings ("Online", "in-person", ...) and store
+      // the canonical lowercase value.
+      set: (value: string) => normalizeMode(value) ?? value,
+      validate: (value: string) =>
+        (EVENT_MODES as readonly string[]).includes(value),
     },
-    audience: {
-      type: String,
-      required: true,
-      trim: true,
-      validate: isNonEmptyString,
-    },
+    audience: requiredString,
     agenda: {
       type: [String],
       required: true,
-      validate: (value: string[]) => Array.isArray(value) && value.length > 0,
+      validate: isNonEmptyStringArray,
     },
-    organizer: {
-      type: String,
-      required: true,
-      trim: true,
-      validate: isNonEmptyString,
-    },
+    organizer: requiredString,
     tags: {
       type: [String],
       required: true,
-      validate: (value: string[]) => Array.isArray(value) && value.length > 0,
+      validate: isNonEmptyStringArray,
+    },
+    capacity: {
+      type: Number,
+      required: false,
+      min: 1,
+      validate: (value: number) => Number.isInteger(value),
     },
   },
   { timestamps: true },
 );
 
 eventSchema.pre("save", function () {
-  // Only regenerate slug when the title changes.
-  if (this.isModified("title")) {
-    this.slug = toSlug(this.title);
+  // The API assigns a unique slug explicitly; only fill one in when missing
+  // so a title edit never silently changes an existing URL.
+  if (!this.slug) {
+    this.slug = slugify(this.title);
   }
-
-  // Normalize date to ISO and enforce a consistent time format.
-  const normalizedDate = new Date(this.date);
-  if (Number.isNaN(normalizedDate.getTime())) {
-    throw new Error("Invalid date format.");
-  }
-  this.date = normalizedDate.toISOString();
-  this.time = normalizeTime(this.time);
+  const date = normalizeDate(this.date);
+  if (!date) throw new Error("Invalid date format.");
+  this.date = date;
+  const time = normalizeTime(this.time);
+  if (!time) throw new Error("Invalid time format.");
+  this.time = time;
 });
 
 export const Event: Model<EventDocument> =

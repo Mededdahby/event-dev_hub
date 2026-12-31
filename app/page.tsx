@@ -1,49 +1,51 @@
-import ExpoloreBtn from "@/components/ExpoloreBtn";
-import EventCard from "@/components/EventCrad";
-import { EventDocument } from "@/database/event.model";
-import { cacheLife } from "next/cache";
+import ExploreBtn from "@/components/ExploreBtn";
+import EventCard from "@/components/EventCard";
+import { queryEvents, type EventDTO } from "@/lib/events";
 
-const NEXT_URI = process.env.NEXT_PUBLIC_URI;
+// Events come from the database; never prerender this page at build time.
+export const dynamic = "force-dynamic";
 
 const Page = async () => {
-  const res = await fetch(`${NEXT_URI}/api/events`);
-  if (!res.ok) {
-    // Handle error - render empty state or throw for error boundary
-    return (
-      <section>
-        <h1 className="text-center">
-          The Hub For Every Dev <br /> Event You Can't Miss
-        </h1>
-        <p className="text-center mt-5">
-          Unable to load events. Please try again later.
-        </p>
-      </section>
-    );
+  let events: EventDTO[] = [];
+  let loadError = false;
+  try {
+    ({ events } = await queryEvents({ when: "upcoming", limit: 6 }));
+  } catch (error) {
+    console.error("Failed to load featured events:", error);
+    loadError = true;
   }
 
-  const { events } = await res.json();
   return (
     <section>
       <h1 className="text-center">
-        The Hub For Every Dev <br /> Event You Can't Miss
+        The Hub For Every Dev <br /> Event You Can&apos;t Miss
       </h1>
-      <p className="text-center mt-5">
-        In This Apps You Will Find Every Events Related To Tech And Dev
+      <p className="mt-5 text-center">
+        Find every upcoming event related to tech and development.
       </p>
-      <ExpoloreBtn />
-      <div>
-        <h3 className="mt-20 space-y-7 "> Featured Events</h3>
-        <ul className="events list-none">
-          {events &&
-            events.length > 0 &&
-            events.map((event: EventDocument) => (
-              <li key={event.title}>
+      <ExploreBtn />
+      <div id="events">
+        <h2 className="mt-20">Featured Events</h2>
+        {loadError ? (
+          <p className="mt-5 text-center">
+            Unable to load events right now. Please try again later.
+          </p>
+        ) : events.length === 0 ? (
+          <p className="mt-5 text-center">
+            No upcoming events yet. Check back soon, or create the first one.
+          </p>
+        ) : (
+          <ul className="events mt-7 list-none">
+            {events.map((event) => (
+              <li key={event.slug || event.id}>
                 <EventCard {...event} />
               </li>
             ))}
-        </ul>
+          </ul>
+        )}
       </div>
     </section>
   );
 };
+
 export default Page;

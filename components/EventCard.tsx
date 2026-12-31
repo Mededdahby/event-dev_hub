@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
+import { formatEventDate } from "@/lib/format";
 
 interface Props {
   title: string;
@@ -9,7 +10,8 @@ interface Props {
   date: string;
   time: string;
 }
-const enevtCrad = ({ title, image, slug, location, date, time }: Props) => {
+
+const EventCard = ({ title, image, slug, location, date, time }: Props) => {
   return (
     <Link href={`/events/${slug}`} id="event-card">
       <Image
@@ -21,23 +23,17 @@ const enevtCrad = ({ title, image, slug, location, date, time }: Props) => {
       />
 
       <div className="flex flex-row gap-2">
-        <Image src="/icons/pin.svg" alt="location" width={14} height={14} />
+        <Image src="/icons/pin.svg" alt="" width={14} height={14} />
         <p>{location}</p>
       </div>
 
       <div className="datetime">
         <div>
-          <Image
-            src="/icons/calendar.svg"
-            alt="location"
-            width={14}
-            height={14}
-          />
-          <p>{date}</p>
+          <Image src="/icons/calendar.svg" alt="" width={14} height={14} />
+          <p>{formatEventDate(date)}</p>
         </div>
         <div>
-          {" "}
-          <Image src="/icons/clock.svg" alt="location" width={14} height={14} />
+          <Image src="/icons/clock.svg" alt="" width={14} height={14} />
           <p>{time}</p>
         </div>
       </div>
@@ -46,4 +42,4 @@ const enevtCrad = ({ title, image, slug, location, date, time }: Props) => {
   );
 };
 
-export default enevtCrad;
+export default EventCard;
