@@ -238,7 +238,7 @@ export function validateEventInput(
     const capacity =
       typeof raw.capacity === "number"
         ? raw.capacity
-        : Number.parseInt(String(raw.capacity), 10);
+        : Number(String(raw.capacity));
     if (!Number.isInteger(capacity) || capacity < 1) {
       errors.push("capacity must be a positive whole number");
     } else {
